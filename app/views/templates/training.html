@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Treinamentos{% endblock %}
+{% block content %}
+<h1>Treinamentos</h1>
+<p>Treine o classificador MobileNetV3 Small a partir das imagens locais.</p>
+<section>
+    <h2>Conjunto de imagens</h2>
+    <p>Diretório: <code>data/dataset/&lt;classe&gt;/imagem.jpg</code></p>
+    {% if dataset.classes %}
+    <table><thead><tr><th>Classe</th><th>Imagens</th></tr></thead><tbody>
+    {% for item in dataset.classes %}<tr><td>{{ item.name }}</td><td>{{ item.images }}</td></tr>{% endfor %}
+    </tbody></table><p>Total: {{ dataset.total }} imagens</p>
+    {% else %}<p>Nenhuma imagem encontrada. Siga a preparação da base no README.</p>{% endif %}
+    <p class="muted">Use pelo menos duas classes e cinco imagens distintas por classe. Para um experimento útil, prefira ao menos 100 por classe. A separação reserva aproximadamente 60% para treino, 20% para validação e 20% para teste em cada classe.</p>
+</section>
+<section>
+    <h2>Novo treinamento</h2>
+    <form method="post" action="/treinamentos">
+        <div class="fields">
+            <div><label for="epochs">Épocas</label><input id="epochs" name="epochs" type="number" min="1" max="100" value="10" required></div>
+            <div><label for="batch_size">Tamanho do lote</label><input id="batch_size" name="batch_size" type="number" min="1" max="64" value="16" required></div>
+            <div><label for="learning_rate">Taxa de aprendizado</label><input id="learning_rate" name="learning_rate" type="number" min="0.000001" max="0.1" step="any" value="0.001" required></div>
+            <div><label for="seed">Semente aleatória</label><input id="seed" name="seed" type="number" min="0" max="4294967295" value="42" required></div>
+        </div>
+        <p class="muted">O primeiro treinamento baixa os pesos do ImageNet. O último treinamento concluído passa a ser o modelo usado nas análises.</p>
+        <button type="submit">Iniciar treinamento</button>
+    </form>
+</section>
+<section>
+    <h2>Histórico</h2>
+    {% if jobs %}<div class="table-scroll"><table><thead><tr><th>Execução</th><th>Situação</th><th>Criado em (UTC)</th><th>Acurácia no teste</th></tr></thead><tbody>
+    {% for job in jobs %}<tr><td><a href="/treinamentos/{{ job.id }}">{{ job.id[:8] }}</a></td><td>{{ {"queued": "Na fila", "running": "Em andamento", "completed": "Concluído", "failed": "Falhou", "interrupted": "Interrompido"}.get(job.status, job.status) }}</td><td>{{ job.created_at[:19]|replace("T", " ") }}</td><td>{% if job.metrics %}{{ "%.1f"|format(job.metrics.test_accuracy * 100) }}%{% else %}—{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>{% else %}<p>Nenhum treinamento realizado.</p>{% endif %}
+</section>
+{% endblock %}

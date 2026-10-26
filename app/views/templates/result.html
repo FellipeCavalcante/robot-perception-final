@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Resultado{% endblock %}
+{% block content %}
+<p class="eyebrow">Resultado da análise</p>
+<h1>{{ result.class_name }}</h1>
+<p>Confiança do modelo: <strong>{{ "%.1f"|format(result.confidence * 100) }}%</strong></p>
+{% if result.low_confidence %}<div class="alert">Resultado de baixa confiança. Revise a imagem e compare com outras amostras.</div>{% endif %}
+<div class="columns">
+    <section><h2>Imagem enviada</h2><img class="leaf" src="{{ result.original_image }}" alt="Imagem da folha enviada para análise"></section>
+    <section><h2>Mapa de ativação · Grad-CAM</h2><img class="leaf" src="{{ result.activation_image }}" alt="Mapa de ativação sobre a imagem da folha">
+        <p class="muted">Regiões em vermelho tiveram maior ativação positiva para a classe prevista. A imagem foi redimensionada para 224 × 224 pixels.</p>
+        {% if not result.activation_available %}<p class="alert">Não houve ativação positiva suficiente para produzir um destaque útil nesta imagem.</p>{% endif %}
+    </section>
+</div>
+<section>
+    <h2>Probabilidade por classe</h2>
+    <table><thead><tr><th>Classe</th><th>Probabilidade</th></tr></thead><tbody>
+    {% for item in result.probabilities %}<tr><td>{{ item.class_name }}</td><td>{{ "%.2f"|format(item.probability * 100) }}%</td></tr>{% endfor %}
+    </tbody></table>
+</section>
+<p class="muted">{{ result.notice }}</p>
+<p class="muted">Modelo: <a href="/treinamentos/{{ result.model_id }}">{{ result.model_id[:8] }}</a></p>
+<a class="button" href="/">Analisar outra imagem</a>
+{% endblock %}

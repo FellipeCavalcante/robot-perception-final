@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}LeafVision{% endblock %} · PPGMC FURG</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+<header>
+    <div class="header-inner">
+        <a class="brand" href="/">LeafVision <span>Robot Perception</span></a>
+        <nav aria-label="Navegação principal">
+            <a href="/">Analisar folha</a>
+            <a href="/treinamentos">Treinamentos</a>
+            <a href="/docs">API</a>
+        </nav>
+    </div>
+</header>
+<main>
+    {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+    {% block content %}{% endblock %}
+</main>
+<footer>PPGMC · Universidade Federal do Rio Grande — FURG<br>Prova de conceito acadêmica de classificação de folhas</footer>
+</body>
+</html>

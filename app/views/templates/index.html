@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<p class="eyebrow">Percepção visual de plantas</p>
+<h1>Analisar uma folha</h1>
+<p>Envie uma foto para classificar o estado da folha usando o modelo treinado.</p>
+{% if model %}
+<section>
+    <h2>Modelo disponível</h2>
+    <p>MobileNetV3 Small · {{ model.classes|length }} classes · Acurácia no teste: <strong>{{ "%.1f"|format(model.metrics.test_accuracy * 100) }}%</strong></p>
+    <div class="tags">{% for name in model.classes %}<span>{{ name }}</span>{% endfor %}</div>
+    <p><a href="/treinamentos/{{ model.id }}">Ver avaliação do modelo</a></p>
+</section>
+<section>
+    <h2>Imagem da planta</h2>
+    <form action="/analisar" method="post" enctype="multipart/form-data">
+        <label for="file">Selecione uma imagem da folha</label>
+        <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
+        <p class="muted">JPEG, PNG ou WebP · Até 10 MB e 20 milhões de pixels. Prefira uma única folha bem iluminada.</p>
+        <button type="submit">Analisar imagem</button>
+    </form>
+</section>
+{% else %}
+<section>
+    <h2>Prepare o primeiro modelo</h2>
+    <p>Adicione as imagens em pastas por classe e execute o treinamento para liberar a análise.</p>
+    <a class="button" href="/treinamentos">Ir para treinamentos</a>
+</section>
+{% endif %}
+<p class="muted">O modelo reconhece apenas as classes usadas no treinamento. Fotos externas à base podem produzir respostas incorretas, mesmo com confiança alta.</p>
+{% endblock %}
