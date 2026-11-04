@@ -3,6 +3,7 @@
 {% block content %}
 <p class="eyebrow">Resultado da análise</p>
 <h1>{{ result.class_name }}</h1>
+{% if result.is_healthy %}<p class="healthy-result">O modelo classificou a folha como saudável; nenhuma das doenças treinadas foi indicada nesta previsão.</p>{% endif %}
 <p>Confiança do modelo: <strong>{{ "%.1f"|format(result.confidence * 100) }}%</strong></p>
 {% if result.low_confidence %}<div class="alert">Resultado de baixa confiança. Revise a imagem e compare com outras amostras.</div>{% endif %}
 <div class="columns">

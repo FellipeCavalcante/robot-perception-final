@@ -61,6 +61,10 @@ def class_name(name):
     return CLASS_NAMES.get(name, name)
 
 
+def is_healthy_class(name):
+    return class_name(name).endswith(" - Saudável")
+
+
 def training_names(job):
     job["classes"] = [class_name(name) for name in job["classes"]]
     job["split_counts"] = {

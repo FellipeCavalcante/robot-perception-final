@@ -7,6 +7,7 @@ import torch
 from PIL import Image
 
 from app.core.model import image_transform, load_model
+from app.core.plant_classes import is_healthy_class
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ def predict(image, training):
                 active["id"], classes[index], confidence, confidence < training.settings.confidence_threshold)
     return {
         "class_name": classes[index], "confidence": confidence,
+        "is_healthy": is_healthy_class(classes[index]),
         "low_confidence": confidence < training.settings.confidence_threshold,
         "model_id": active["id"],
         "probabilities": sorted([{"class_name": name, "probability": float(probabilities[i])} for i, name in enumerate(classes)], key=lambda p: p["probability"], reverse=True),

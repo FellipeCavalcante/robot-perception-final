@@ -14,7 +14,7 @@ from app.api.training.services.dataset_service import split_dataset
 from app.core.model import build_model
 from app.core.storage import write_json
 from app.settings import Settings
-from app.core.plant_classes import PLANT_CLASSES, class_name
+from app.core.plant_classes import PLANT_CLASSES, class_name, is_healthy_class
 from app.api.training.services.dataset_service import inspect_dataset
 
 
@@ -108,6 +108,7 @@ def test_training_prediction_and_persistence(application, monkeypatch):
         assert response.status_code == 200
         result = response.json()
         assert result["class_name"] in job["classes"]
+        assert result["is_healthy"] == is_healthy_class(result["class_name"])
         assert sum(item["probability"] for item in result["probabilities"]) == pytest.approx(1)
         assert result["activation_image"].startswith("data:image/jpeg;base64,")
         assert client.post("/analisar", files={"file": ("leaf.png", image_bytes(), "image/png")}).status_code == 200
@@ -178,6 +179,9 @@ def test_portuguese_names_and_legacy_jobs(application):
     assert duplicates == 1
     assert sum(len(samples) for samples in splits.values()) == 10
     assert class_name("Morango - Saudável") == "Morango - Saudável"
+    assert is_healthy_class("Tomato___healthy")
+    assert is_healthy_class("Morango - Saudável")
+    assert not is_healthy_class("Potato___Late_blight")
     assert class_name("minha_classe") == "minha_classe"
     job_id = "c" * 32
     job_folder = settings.runs_dir / job_id

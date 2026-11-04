@@ -20,6 +20,15 @@ A instalação acima usa CPU e dispensa placa de vídeo. A implementação execu
 export TORCH_HOME="$PWD/data/torch"
 ```
 
+Com o ambiente ativado, baixe as imagens e depois inicie a aplicação, sempre na raiz do projeto:
+
+```bash
+python download_dataset.py --limit 500 --workers 8
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+O script salva as imagens em `data/dataset/` e os metadados da coleta em `data/dataset_inventory.json` e `data/dataset_source.json`. A segunda execução verifica e reaproveita os arquivos existentes.
+
 ## 2. Preparar as imagens
 
 Você pode usar imagens próprias, organizando uma pasta por classe:
@@ -66,19 +75,19 @@ A base contém fotos de **folhas**, incluindo folhas saudáveis e folhas com doe
 Para fazer uma coleta grande:
 
 ```bash
-python -m app.core.plantvillage_dataset --limit 500 --workers 8
+python download_dataset.py --limit 500 --workers 8
 ```
 
 O alvo é de 500 imagens por classe. Quando uma classe tiver menos imagens, todas as disponíveis serão coletadas. Para baixar todas as imagens disponíveis:
 
 ```bash
-python -m app.core.plantvillage_dataset --all --workers 8
+python download_dataset.py --all --workers 8
 ```
 
 Para baixar apenas algumas plantas ou fazer um ensaio menor:
 
 ```bash
-python -m app.core.plantvillage_dataset --plants batata pimentao --limit 30
+python download_dataset.py --plants batata pimentao --limit 30
 ```
 
 As opções de plantas são `tomate`, `batata`, `pimentao`, `maca`, `mirtilo`, `cereja`, `milho`, `uva`, `laranja`, `pessego`, `framboesa`, `soja`, `abobora` e `morango`. O filtro escolhe o que será coletado; o treinamento usa todas as classes presentes em `data/dataset`.
@@ -163,7 +172,7 @@ data/runs/<id>/
 
 A imagem é processada em memória, sem guardar o upload em disco. O mapa Grad-CAM usa gradientes da classe prevista na última saída convolucional. As regiões com ativação positiva aparecem sobre a imagem redimensionada. Esse mapa é uma explicação aproximada do comportamento do modelo; não é uma segmentação da doença. Caso não haja ativação positiva, a tela informa essa limitação.
 
-A confiança exibida vem do softmax e não foi calibrada. Valores abaixo de 70% recebem um aviso. Uma imagem de outra espécie, um fundo diferente ou até uma imagem sem folha ainda pode receber uma classe conhecida com confiança alta. O sistema não tem detector de folhas nem classe de rejeição.
+Quando a classe prevista é saudável, a tela indica que o modelo não apontou uma das doenças treinadas e a API retorna `is_healthy: true`. A confiança exibida vem do softmax e não foi calibrada. Valores abaixo de 70% recebem um aviso. Uma imagem de outra espécie, um fundo diferente ou até uma imagem sem folha ainda pode receber uma classe conhecida com confiança alta. O sistema não tem detector de folhas nem classe de rejeição.
 
 ## 6. Usar a API
 
@@ -199,7 +208,7 @@ curl -X POST http://127.0.0.1:8000/api/predictions \
 | GET | `/api/model` | Informações do modelo ativo; HTTP 404 se não houver |
 | POST | `/api/predictions` | Upload multipart no campo `file` e resultado da análise |
 
-A análise retorna `class_name`, `confidence` entre 0 e 1, `low_confidence`, `model_id`, `probabilities`, `original_image`, `activation_image`, `activation_available` e `notice`. As duas imagens são URLs de dados JPEG em base64. A API responde HTTP 409 se não houver modelo disponível, 413 para upload acima de 10 MB e 422 para imagem ou parâmetros inválidos.
+A análise retorna `class_name`, `confidence` entre 0 e 1, `is_healthy` (classe saudável prevista), `low_confidence`, `model_id`, `probabilities`, `original_image`, `activation_image`, `activation_available` e `notice`. As duas imagens são URLs de dados JPEG em base64. A API responde HTTP 409 se não houver modelo disponível, 413 para upload acima de 10 MB e 422 para imagem ou parâmetros inválidos.
 
 ## 7. Acompanhar os logs
 
@@ -228,6 +237,7 @@ Os testes verificam as telas, validação de arquivos e parâmetros, separação
 
 ```text
 main.py
+download_dataset.py
 app/
 ├── __init__.py
 ├── app.py
@@ -260,7 +270,7 @@ A estrutura segue o padrão de factory `create_app`, registro central de rotas e
 
 ## Apresentação do trabalho e limitações
 
-Neste ambiente foi realizado um ensaio funcional com 240 imagens do PlantVillage: oito classes de tomate, batata e pimentão, com 30 imagens por classe, dez épocas e semente 42. A separação produziu 144 imagens de treino, 48 de validação e 48 de teste. A melhor acurácia na validação foi 89,58%, e a acurácia no teste foi 81,25%. Esse modelo de oito classes permanece como referência no diretório local `data/`, ignorado pelo Git. A coleta ampliada de 38 classes exige um novo treinamento; as métricas desse ensaio anterior não avaliam a base ampliada. Os resultados aparecem com os nomes das plantas e condições em português. Esse resultado pequeno não constitui validação para uso em campo.
+Neste ambiente, a base ampliada do PlantVillage foi usada para treinar um modelo com 38 classes de 14 culturas, incluindo 12 classes de folhas saudáveis. Foram usadas 17.909 imagens distintas, semente 42, três épocas, lote 16 e taxa de aprendizado 0,001. A melhor acurácia na validação foi 95,22%, e a acurácia no teste interno foi 94,80% em 3.579 imagens. O modelo ativo está em `data/`, ignorado pelo Git. Os resultados aparecem com os nomes das plantas e condições em português. A acurácia interna não constitui validação para uso em campo.
 
 Para a entrega, registre a quantidade de imagens, as classes, a semente, os parâmetros e as métricas. Separe também fotos externas ao PlantVillage e apresente exemplos de acertos e erros. A acurácia obtida no teste interno não estima, sozinha, o desempenho em campo.
 
