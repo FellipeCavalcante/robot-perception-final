@@ -107,8 +107,12 @@ def test_training_prediction_and_persistence(application, monkeypatch):
         response = client.post("/api/predictions", files={"file": ("leaf.png", image_bytes(), "image/png")})
         assert response.status_code == 200
         result = response.json()
-        assert result["class_name"] in job["classes"]
-        assert result["is_healthy"] == is_healthy_class(result["class_name"])
+        assert result["candidate_class"] in job["classes"]
+        if result["status"] == "inconclusive":
+            assert result["class_name"] is None
+            assert result["is_healthy"] is None
+        else:
+            assert result["is_healthy"] == is_healthy_class(result["class_name"])
         assert sum(item["probability"] for item in result["probabilities"]) == pytest.approx(1)
         assert result["activation_image"].startswith("data:image/jpeg;base64,")
         assert client.post("/analisar", files={"file": ("leaf.png", image_bytes(), "image/png")}).status_code == 200

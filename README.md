@@ -107,6 +107,20 @@ Espere a coleta terminar antes de iniciar um treinamento. Depois de adicionar pl
 
 O catálogo de nomes fica em `app/core/plant_classes.py`. Imagens próprias também podem usar outras plantas, em pastas como `Manjericão - Saudável`.
 
+Para manter fotos da mesma folha juntas, crie `data/dataset/leaf_groups.json`, mapeando cada caminho relativo para um identificador da folha de origem:
+
+```json
+{
+  "Tomate - Saudável/folha_01.jpg": "tomate-folha-001",
+  "Tomate - Saudável/folha_01_outro_angulo.jpg": "tomate-folha-001",
+  "Tomate - Saudável/folha_02.jpg": "tomate-folha-002"
+}
+```
+
+O exemplo é parcial: o arquivo real precisa listar todas as imagens da base, com pelo menos cinco folhas de origem distintas por classe. Use identificadores únicos na base inteira e repita o mesmo identificador em todas as fotos da mesma folha, inclusive se houver rótulos diferentes. A divisão usa cinco grupos de aproximadamente 20% das amostras: três para treino, um para validação e um para teste, buscando preservar a distribuição das classes. Grupos inteiros permanecem juntos, então as proporções podem variar. Metadados incompletos, duplicatas com origens conflitantes ou classes ausentes em uma divisão impedem o treinamento.
+
+O coletor atual não importa identificadores de folhas do PlantVillage. Sem `leaf_groups.json`, a aplicação mantém a divisão por imagem e avisa dessa limitação na tela de treinamento. Para usar a divisão por origem, registre os identificadores conhecidos e faça um novo treinamento. O campo `split_strategy` do treinamento e o campo `leaf_group` de cada amostra em `split.json` registram a estratégia e as origens usadas.
+
 A coleta ampliada realizada neste ambiente reuniu **17.910 imagens de folhas**, distribuídas entre as 38 classes das 14 culturas, sem falhas de download. A validação encontrou uma duplicata idêntica e nenhuma imagem inválida ou conflito de rótulos. Com semente 42, a preparação para treinamento resulta em 17.909 imagens distintas: 10.751 para treino, 3.579 para validação e 3.579 para teste. O relatório dessa verificação está em `data/dataset_quality.json`. Essa verificação não identifica imagens apenas parecidas ou fotos diferentes da mesma folha.
 
 Para guardar os dados em outro lugar, defina `LEAFVISION_DATA_DIR` antes de baixar a base e iniciar o servidor:
@@ -144,7 +158,7 @@ O treinamento acontece em uma thread separada. Uma segunda solicitação recebe 
 O fluxo aplicado é:
 
 1. Validar as imagens e remover duplicatas pelo conteúdo dos pixels decodificados. Imagens idênticas com rótulos diferentes interrompem a preparação.
-2. Separar cada classe em aproximadamente 60% treino, 20% validação e 20% teste, com semente fixa. O arredondamento pode alterar essas proporções em bases pequenas.
+2. Separar em aproximadamente 60% treino, 20% validação e 20% teste, com semente fixa. Quando `leaf_groups.json` estiver presente, manter todas as fotos da mesma folha na mesma divisão. O tamanho dos grupos e o arredondamento podem alterar as proporções.
 3. Redimensionar para 224 × 224 pixels e normalizar com as médias e desvios do ImageNet. Somente no treino, aplicar inversão horizontal aleatória e rotação de até 15 graus.
 4. Carregar MobileNetV3 Small com pesos do ImageNet, congelar os parâmetros existentes e treinar apenas a última camada linear para as classes locais.
 5. Selecionar a melhor época pela acurácia na validação.
@@ -172,7 +186,9 @@ data/runs/<id>/
 
 A imagem é processada em memória, sem guardar o upload em disco. O mapa Grad-CAM usa gradientes da classe prevista na última saída convolucional. As regiões com ativação positiva aparecem sobre a imagem redimensionada. Esse mapa é uma explicação aproximada do comportamento do modelo; não é uma segmentação da doença. Caso não haja ativação positiva, a tela informa essa limitação.
 
-Quando a classe prevista é saudável, a tela indica que o modelo não apontou uma das doenças treinadas e a API retorna `is_healthy: true`. A confiança exibida vem do softmax e não foi calibrada. Valores abaixo de 70% recebem um aviso. Uma imagem de outra espécie, um fundo diferente ou até uma imagem sem folha ainda pode receber uma classe conhecida com confiança alta. O sistema não tem detector de folhas nem classe de rejeição.
+Quando a classe prevista é saudável e a confiança atinge 70%, a tela indica essa previsão e a API retorna `is_healthy: true`. Abaixo de 70%, o resultado é inconclusivo: a API retorna `status: "inconclusive"`, `class_name: null` e `is_healthy: null`, sem afirmar saúde ou doença. `candidate_class` preserva a hipótese mais provável para interpretar as probabilidades e o Grad-CAM. A confiança exibida vem do softmax e não foi calibrada. Uma imagem de outra espécie, um fundo diferente ou até uma imagem sem folha ainda pode receber uma classe conhecida com confiança alta. A regra de confiança não substitui um detector de folhas ou de imagens fora da base.
+
+O modelo é carregado na primeira análise e reaproveitado em memória por processo. Quando o modelo ativo muda ou seu arquivo é substituído, o próximo pedido recarrega o cache. Os cálculos de cada análise, incluindo Grad-CAM, usam tensores próprios.
 
 ## 6. Usar a API
 
@@ -208,7 +224,7 @@ curl -X POST http://127.0.0.1:8000/api/predictions \
 | GET | `/api/model` | Informações do modelo ativo; HTTP 404 se não houver |
 | POST | `/api/predictions` | Upload multipart no campo `file` e resultado da análise |
 
-A análise retorna `class_name`, `confidence` entre 0 e 1, `is_healthy` (classe saudável prevista), `low_confidence`, `model_id`, `probabilities`, `original_image`, `activation_image`, `activation_available` e `notice`. As duas imagens são URLs de dados JPEG em base64. A API responde HTTP 409 se não houver modelo disponível, 413 para upload acima de 10 MB e 422 para imagem ou parâmetros inválidos.
+A análise retorna `status` (`classified` ou `inconclusive`), `class_name` (nulo quando inconclusivo), `candidate_class`, `confidence` entre 0 e 1, `is_healthy` (nulo quando inconclusivo), `low_confidence`, `model_id`, `probabilities`, `original_image`, `activation_image`, `activation_available` e `notice`. As duas imagens são URLs de dados JPEG em base64. Resultados inconclusivos também retornam HTTP 200. Clientes da API devem verificar `status` antes de usar a classe. A API responde HTTP 409 se não houver modelo disponível, 413 para upload acima de 10 MB e 422 para imagem ou parâmetros inválidos.
 
 ## 7. Acompanhar os logs
 

@@ -1,8 +1,26 @@
 import torch
+from threading import Lock
 from torch import nn
 from torchvision import models, transforms
 
 from app.core.plant_classes import class_name
+
+
+class ModelCache:
+    def __init__(self):
+        self.lock = Lock()
+        self.key = None
+        self.value = None
+
+    def get(self, path):
+        with self.lock:
+            stat = path.stat()
+            key = (str(path.resolve()), stat.st_mtime_ns, stat.st_size)
+            if key != self.key:
+                value = load_model(path)
+                self.value = value
+                self.key = key
+            return self.value
 
 
 def build_model(class_count: int, pretrained: bool = False):

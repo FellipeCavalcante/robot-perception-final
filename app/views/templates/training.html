@@ -5,6 +5,7 @@
 <p>Treine o classificador MobileNetV3 Small a partir das imagens locais.</p>
 <section>
     <h2>Conjunto de imagens</h2>
+    {% if dataset.split_strategy == 'leaf_groups' %}<p>As fotos serão separadas por folha de origem, mantendo cada folha em uma única divisão.</p>{% else %}<p class="alert">A base não informa as folhas de origem. A separação será por imagem; fotos diferentes da mesma folha podem aparecer em divisões diferentes. Veja no README como cadastrar as origens.</p>{% endif %}
     <p>Diretório: <code>data/dataset/&lt;classe&gt;/imagem.jpg</code></p>
     {% if dataset.classes %}
     <table><thead><tr><th>Classe</th><th>Imagens</th></tr></thead><tbody>

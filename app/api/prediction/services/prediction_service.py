@@ -6,7 +6,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from app.core.model import image_transform, load_model
+from app.core.model import image_transform
 from app.core.plant_classes import is_healthy_class
 
 logger = logging.getLogger(__name__)
@@ -23,8 +23,7 @@ def predict(image, training):
     if active is None:
         logger.warning("Análise rejeitada: nenhum modelo treinado disponível")
         raise FileNotFoundError("Nenhum modelo treinado. Execute um treinamento antes de analisar imagens.")
-    logger.info("Carregando modelo para análise modelo_id=%s", active["id"])
-    model, classes = load_model(training.settings.runs_dir / active["id"] / "model.pt")
+    model, classes = training.model_cache.get(training.settings.runs_dir / active["id"] / "model.pt")
     logger.info("Executando classificação e Grad-CAM modelo_id=%s classes=%s", active["id"], len(classes))
     tensor = image_transform()(image).unsqueeze(0).requires_grad_(True)
     features = model.features(tensor)
@@ -45,14 +44,17 @@ def predict(image, training):
     alpha = heatmap[:, :, None] * 0.55
     overlay = Image.fromarray((np.asarray(original) * (1 - alpha) + tint * alpha).astype("uint8"))
     confidence = float(probabilities[index])
+    inconclusive = confidence < training.settings.confidence_threshold
     preview = image.copy()
     preview.thumbnail((720, 720))
     logger.info("Análise concluída modelo_id=%s classe=%r confianca=%.4f baixa_confianca=%s",
                 active["id"], classes[index], confidence, confidence < training.settings.confidence_threshold)
     return {
-        "class_name": classes[index], "confidence": confidence,
-        "is_healthy": is_healthy_class(classes[index]),
-        "low_confidence": confidence < training.settings.confidence_threshold,
+        "class_name": None if inconclusive else classes[index], "confidence": confidence,
+        "candidate_class": classes[index],
+        "status": "inconclusive" if inconclusive else "classified",
+        "is_healthy": None if inconclusive else is_healthy_class(classes[index]),
+        "low_confidence": inconclusive,
         "model_id": active["id"],
         "probabilities": sorted([{"class_name": name, "probability": float(probabilities[i])} for i, name in enumerate(classes)], key=lambda p: p["probability"], reverse=True),
         "original_image": image_data_url(preview), "activation_image": image_data_url(overlay),

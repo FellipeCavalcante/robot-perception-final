@@ -14,8 +14,8 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from torch import nn
 from torch.utils.data import DataLoader
 
-from app.api.training.services.dataset_service import LeafDataset, split_dataset
-from app.core.model import build_model, image_transform
+from app.api.training.services.dataset_service import LeafDataset, load_leaf_groups, split_dataset
+from app.core.model import ModelCache, build_model, image_transform
 from app.core.plant_classes import training_names
 from app.core.storage import read_json, write_json
 
@@ -29,6 +29,7 @@ def now():
 class TrainingService:
     def __init__(self, settings):
         self.settings = settings
+        self.model_cache = ModelCache()
         self.lock = Lock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="leafvision")
         self.running = False
@@ -78,15 +79,19 @@ class TrainingService:
             logger.info("Base preparada classes=%s treino=%s validacao=%s teste=%s duplicatas_removidas=%s",
                         len(classes), len(splits["train"]), len(splits["validation"]), len(splits["test"]), duplicates)
             job_id = uuid4().hex
+            leaf_groups = load_leaf_groups(self.settings.dataset_dir)
             (self.settings.runs_dir / job_id).mkdir()
             job = {
                 "id": job_id, "status": "queued", "created_at": now(), "finished_at": None,
                 "config": config.model_dump(), "classes": classes, "split_counts": counts,
                 "duplicates_removed": duplicates, "history": [], "metrics": None, "error": None,
+                "split_strategy": "leaf_groups" if leaf_groups is not None else "images",
             }
             self.save(job)
             write_json(self.settings.runs_dir / job_id / "split.json", {
-                key: [{"file": str(Path(path).relative_to(self.settings.dataset_dir)), "label": classes[label]} for path, label in samples]
+                key: [{"file": str(Path(path).relative_to(self.settings.dataset_dir)), "label": classes[label],
+                       "leaf_group": leaf_groups[Path(path).relative_to(self.settings.dataset_dir).as_posix()] if leaf_groups is not None else None}
+                      for path, label in samples]
                 for key, samples in splits.items()
             })
             self.running = True

@@ -2,14 +2,14 @@
 {% block title %}Resultado{% endblock %}
 {% block content %}
 <p class="eyebrow">Resultado da análise</p>
-<h1>{{ result.class_name }}</h1>
+<h1>{{ result.class_name if result.status == 'classified' else 'Não foi possível concluir' }}</h1>
 {% if result.is_healthy %}<p class="healthy-result">O modelo classificou a folha como saudável; nenhuma das doenças treinadas foi indicada nesta previsão.</p>{% endif %}
 <p>Confiança do modelo: <strong>{{ "%.1f"|format(result.confidence * 100) }}%</strong></p>
-{% if result.low_confidence %}<div class="alert">Resultado de baixa confiança. Revise a imagem e compare com outras amostras.</div>{% endif %}
+{% if result.low_confidence %}<div class="alert">A confiança ficou abaixo do limite para classificar a folha. Envie outra foto com uma única folha bem iluminada. Não foi possível determinar se ela está saudável ou doente.</div>{% endif %}
 <div class="columns">
     <section><h2>Imagem enviada</h2><img class="leaf" src="{{ result.original_image }}" alt="Imagem da folha enviada para análise"></section>
     <section><h2>Mapa de ativação · Grad-CAM</h2><img class="leaf" src="{{ result.activation_image }}" alt="Mapa de ativação sobre a imagem da folha">
-        <p class="muted">Regiões em vermelho tiveram maior ativação positiva para a classe prevista. A imagem foi redimensionada para 224 × 224 pixels.</p>
+        <p class="muted">Regiões em vermelho tiveram maior ativação positiva para a hipótese {{ result.candidate_class }}{% if result.low_confidence %}, que não atingiu confiança suficiente para uma conclusão{% endif %}. A imagem foi redimensionada para 224 × 224 pixels.</p>
         {% if not result.activation_available %}<p class="alert">Não houve ativação positiva suficiente para produzir um destaque útil nesta imagem.</p>{% endif %}
     </section>
 </div>

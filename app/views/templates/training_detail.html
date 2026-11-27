@@ -9,6 +9,7 @@
 {% if job.error %}<div class="alert" role="alert">{{ job.error }}</div>{% endif %}
 <section>
     <h2>Configuração</h2>
+    <p>Separação: {{ 'por folha de origem' if job.split_strategy == 'leaf_groups' else 'por imagem (origem não registrada)' }}.</p>
     <p>{{ job.config.epochs }} épocas · Lote {{ job.config.batch_size }} · Taxa {{ job.config.learning_rate }} · Semente {{ job.config.seed }}</p>
     <p>Imagens duplicadas removidas: {{ job.duplicates_removed }}</p>
     <div class="table-scroll"><table><thead><tr><th>Classe</th><th>Treino</th><th>Validação</th><th>Teste</th></tr></thead><tbody>
