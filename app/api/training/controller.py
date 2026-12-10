@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 @router.get("/dataset")
 def dataset(request: Request):
     result = inspect_dataset(request.app.state.settings.dataset_dir)
-    logger.info("Consultando base classes=%s imagens=%s", len(result["classes"]), result["total"])
+    logger.debug("Consultando base classes=%s imagens=%s", len(result["classes"]), result["total"])
     return result
 
 
@@ -29,7 +29,7 @@ def start_training(config: TrainingRequest, request: Request):
 @router.get("/trainings")
 def list_trainings(request: Request):
     jobs = request.app.state.training.list_jobs()
-    logger.info("Listando treinamentos total=%s", len(jobs))
+    logger.debug("Listando treinamentos total=%s", len(jobs))
     return jobs
 
 
@@ -37,7 +37,7 @@ def list_trainings(request: Request):
 def get_training(job_id: str, request: Request):
     try:
         job = request.app.state.training.get_job(job_id)
-        logger.info("Consultando treinamento treinamento_id=%s situacao=%s", job["id"], job["status"])
+        logger.debug("Consultando treinamento treinamento_id=%s situacao=%s", job["id"], job["status"])
         return job
     except FileNotFoundError as exc:
         raise HTTPException(404, "Treinamento não encontrado.") from exc
@@ -49,5 +49,5 @@ def active_model(request: Request):
     if model is None:
         logger.warning("Consulta ao modelo ativo: nenhum modelo disponível")
         raise HTTPException(404, "Nenhum modelo treinado.")
-    logger.info("Consultando modelo ativo modelo_id=%s", model["id"])
+    logger.debug("Consultando modelo ativo modelo_id=%s", model["id"])
     return model

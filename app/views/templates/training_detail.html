@@ -2,41 +2,43 @@
 {% block title %}Avaliação do treinamento{% endblock %}
 {% block head %}{% if job.status in ["queued", "running"] %}<meta http-equiv="refresh" content="5">{% endif %}{% endblock %}
 {% block content %}
-<p><a href="/treinamentos">← Treinamentos</a></p>
-<h1>Execução {{ job.id[:8] }}</h1>
-<p>Situação: <strong>{{ {"queued": "Na fila", "running": "Em andamento", "completed": "Concluído", "failed": "Falhou", "interrupted": "Interrompido"}.get(job.status, job.status) }}</strong></p>
-{% if job.status in ["queued", "running"] %}<p role="status">Épocas concluídas: {{ job.history|length }} / {{ job.config.epochs }}. Esta página atualiza a cada 5 segundos.</p>{% endif %}
-{% if job.error %}<div class="alert" role="alert">{{ job.error }}</div>{% endif %}
-<section>
-    <h2>Configuração</h2>
-    <p>Separação: {{ 'por folha de origem' if job.split_strategy == 'leaf_groups' else 'por imagem (origem não registrada)' }}.</p>
-    <p>{{ job.config.epochs }} épocas · Lote {{ job.config.batch_size }} · Taxa {{ job.config.learning_rate }} · Semente {{ job.config.seed }}</p>
-    <p>Imagens duplicadas removidas: {{ job.duplicates_removed }}</p>
-    <div class="table-scroll"><table><thead><tr><th>Classe</th><th>Treino</th><th>Validação</th><th>Teste</th></tr></thead><tbody>
-    {% for name in job.classes %}<tr><td>{{ name }}</td><td>{{ job.split_counts.train[name] }}</td><td>{{ job.split_counts.validation[name] }}</td><td>{{ job.split_counts.test[name] }}</td></tr>{% endfor %}
-    </tbody></table></div>
-</section>
+<a class="back-link" href="/treinamentos">← Todos os treinamentos</a>
+<div class="page-heading"><div><p class="eyebrow">Do experimento à avaliação</p><h1>Execução #{{ job.id[:8] }}</h1><p class="lead">Acompanhe o aprendizado e conheça os resultados do modelo.</p></div><span class="badge badge-{{ job.status }}">{{ {"queued": "Na fila", "running": "Em andamento", "completed": "Concluído", "failed": "Falhou", "interrupted": "Interrompido"}.get(job.status, job.status) }}</span></div>
+{% if job.status in ["queued", "running"] %}<div class="run-progress" role="status"><p>Épocas concluídas: {{ job.history|length }} / {{ job.config.epochs }}. Esta página atualiza a cada 5 segundos.</p><progress max="{{ job.config.epochs }}" value="{{ job.history|length }}" aria-label="Épocas concluídas"></progress></div>{% endif %}
+{% if job.auto_activated is sameas false %}<div class="notice">{{ icon("info", 18) }}<p>Este treinamento foi salvo. A análise continua usando o modelo avaliado com PlantDoc.</p></div>{% endif %}
+{% if job.error %}<div class="alert" role="alert">{{ icon('info') }}<div>{{ job.error }}</div></div>{% endif %}
 {% if job.metrics %}
-<section>
-    <h2>Avaliação em imagens de teste</h2>
-    <p>Acurácia: <strong>{{ "%.1f"|format(job.metrics.test_accuracy * 100) }}%</strong> · {{ job.metrics.test_samples }} imagens</p>
-    <p>Melhor época: {{ job.best_epoch }} · Acurácia na validação: {{ "%.1f"|format(job.metrics.validation_accuracy * 100) }}%</p>
-    <h3>Matriz de confusão</h3>
-    <p class="muted">Linhas: classe real. Colunas: classe prevista.</p>
-    <div class="table-scroll"><table><thead><tr><th>Real / Prevista</th>{% for name in job.classes %}<th>{{ name }}</th>{% endfor %}</tr></thead><tbody>
-    {% for row in job.metrics.confusion_matrix %}<tr><th>{{ job.classes[loop.index0] }}</th>{% for value in row %}<td>{{ value }}</td>{% endfor %}</tr>{% endfor %}
-    </tbody></table></div>
-    <h3>Métricas por classe</h3>
-    <div class="table-scroll"><table><thead><tr><th>Classe</th><th>Precisão</th><th>Recall</th><th>F1</th><th>Amostras</th></tr></thead><tbody>
-    {% for name in job.classes %}{% set report = job.metrics.classification_report[name] %}<tr><td>{{ name }}</td><td>{{ "%.3f"|format(report.precision) }}</td><td>{{ "%.3f"|format(report.recall) }}</td><td>{{ "%.3f"|format(report['f1-score']) }}</td><td>{{ report.support|int }}</td></tr>{% endfor %}
+<div class="stats-grid"><div class="stat-card"><span class="icon-tile">{{ icon('check') }}</span><div><strong>{{ "%.1f"|format(job.metrics.test_accuracy * 100) }}%</strong><p>{{ 'acurácia combinada no teste' if job.split_strategy == 'mixed_domains' else 'acurácia no teste interno' }}</p></div></div><div class="stat-card"><span class="icon-tile">{{ icon('chart') }}</span><div><strong>{{ "%.1f"|format(job.metrics.validation_accuracy * 100) }}%</strong><p>melhor acurácia na validação</p></div></div><div class="stat-card"><span class="icon-tile">{{ icon('image') }}</span><div><strong>{{ job.metrics.test_samples }}</strong><p>imagens no conjunto de teste</p></div></div></div>
+{% endif %}
+{% if job.metrics and job.metrics.test_domains %}
+<section><h2>Desempenho por conjunto de teste</h2>
+    <div class="table-scroll"><table><thead><tr><th>Conjunto</th><th class="numeric">Fotos</th><th class="numeric">Acurácia</th></tr></thead><tbody>
+    {% for domain, info in job.metrics.test_domains.items() %}<tr><td>{{ {'plantvillage': 'PlantVillage', 'plantdoc': 'PlantDoc', 'plantdoc_apple': 'PlantDoc · folhas de macieira'}.get(domain, domain) }}</td><td class="numeric">{{ info.samples }}</td><td class="numeric">{{ '%.1f'|format(info.accuracy * 100) }}%</td></tr>{% endfor %}
     </tbody></table></div>
 </section>
 {% endif %}
-{% if job.history %}<section>
-    <h2>Evolução do treinamento</h2>
-    <table><thead><tr><th>Época</th><th>Loss no treino</th><th>Acurácia na validação</th></tr></thead><tbody>
-    {% for row in job.history %}<tr><td>{{ row.epoch }}</td><td>{{ "%.4f"|format(row.train_loss) }}</td><td>{{ "%.1f"|format(row.validation_accuracy * 100) }}%</td></tr>{% endfor %}
-    </tbody></table>
-</section>{% endif %}
-{% if job.status == "completed" %}<a class="button" href="/">Analisar uma imagem</a>{% endif %}
+{% if job.history %}
+<section><div class="section-heading"><div><p class="eyebrow">O caminho do aprendizado</p><h2>Evolução do treinamento</h2></div>{% if job.best_epoch %}<span class="badge badge-success">Melhor época: {{ job.best_epoch }}</span>{% endif %}</div>
+    <p class="muted">Acurácia na validação ao fim de cada época.</p>
+    <svg class="training-chart" viewBox="0 0 720 180" role="img" aria-label="Evolução da acurácia na validação; valores exatos na tabela abaixo">
+        {% for percent in [0, 50, 100] %}<line class="chart-grid" x1="44" x2="695" y1="{{ 145 - percent * 1.2 }}" y2="{{ 145 - percent * 1.2 }}"/><text class="chart-label" x="4" y="{{ 149 - percent * 1.2 }}">{{ percent }}%</text>{% endfor %}
+        <polyline class="chart-line" points="{% for row in job.history %}{{ 55 + loop.index0 * 620 / ([job.history|length - 1, 1]|max) }},{{ 145 - row.validation_accuracy * 120 }} {% endfor %}"/>
+        {% for row in job.history %}{% set x = 55 + loop.index0 * 620 / ([job.history|length - 1, 1]|max) %}<circle class="chart-dot" cx="{{ x }}" cy="{{ 145 - row.validation_accuracy * 120 }}" r="4"><title>Época {{ row.epoch }}: {{ '%.1f'|format(row.validation_accuracy * 100) }}%</title></circle>{% if job.history|length <= 12 or loop.first or loop.last %}<text class="chart-label" x="{{ x }}" y="169" text-anchor="middle">{{ row.epoch }}</text>{% endif %}{% endfor %}
+    </svg>
+    <details class="panel-details"><summary>Consultar valores por época</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Histórico por época"><table><thead><tr><th scope="col">Época</th><th scope="col" class="numeric">Loss no treino</th><th scope="col" class="numeric">Acurácia na validação</th></tr></thead><tbody>{% for row in job.history %}<tr><td>{{ row.epoch }}</td><td class="numeric">{{ "%.4f"|format(row.train_loss) }}</td><td class="numeric">{{ "%.1f"|format(row.validation_accuracy * 100) }}%</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+{% endif %}
+{% if job.metrics %}
+<section><div class="section-heading"><div><p class="eyebrow">Avaliação em imagens de teste</p><h2>Métricas por classe</h2></div><span class="count">{{ job.classes|length }} classes</span></div><p class="muted">Precisão, recall e F1 de cada classe. Valores entre 0 e 1; quanto maior, melhor.</p>
+    <div class="table-scroll metrics-table" tabindex="0" role="region" aria-label="Métricas por classe"><table><thead><tr><th scope="col">Classe</th><th scope="col" class="numeric">Precisão</th><th scope="col" class="numeric">Recall</th><th scope="col" class="numeric">F1</th><th scope="col" class="numeric">Amostras</th></tr></thead><tbody>{% for name in job.classes %}{% set report = job.metrics.classification_report[name] %}<tr><td>{{ name }}</td><td class="numeric">{{ "%.3f"|format(report.precision) }}</td><td class="numeric">{{ "%.3f"|format(report.recall) }}</td><td class="numeric">{{ "%.3f"|format(report['f1-score']) }}</td><td class="numeric">{{ report.support|int }}</td></tr>{% endfor %}</tbody></table></div>
+</section>
+<section><div class="section-heading"><div><p class="eyebrow">Acertos e confusões</p><h2>Matriz de confusão</h2></div><span class="icon-tile">{{ icon('grid') }}</span></div><p class="muted">Classe real nas linhas e prevista nas colunas. A intensidade do verde indica a proporção de previsões em cada linha.</p>
+    <div class="table-scroll matrix-scroll" tabindex="0" role="region" aria-label="Matriz de confusão; role horizontalmente para explorar as classes"><table class="confusion-matrix"><thead><tr><th scope="col">Real / Prevista</th>{% for name in job.classes %}<th scope="col">{{ name }}</th>{% endfor %}</tr></thead><tbody>{% for row in job.metrics.confusion_matrix %}{% set row_index = loop.index0 %}{% set total = row|sum %}<tr><th scope="row">{{ job.classes[row_index] }}</th>{% for value in row %}<td {% if loop.index0 == row_index %}class="is-diagonal"{% endif %} style="background-color: rgba(54, 130, 81, {{ (value / total * 0.45) if total else 0 }})" aria-label="{{ value }}" title="Real: {{ job.classes[row_index] }}; prevista: {{ job.classes[loop.index0] }}; quantidade: {{ value }}">{{ value if value else '·' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div><p class="table-caption">Use a barra de rolagem para explorar a matriz completa.</p>
+</section>
+{% endif %}
+<section><div class="section-heading"><div><p class="eyebrow">Registro do experimento</p><h2>Configuração</h2></div><span class="badge">{{ job.model_name|default("MobileNetV3 Small") }}</span></div>
+    <div class="config-pills"><span>Entrada <strong>{{ job.input_size|default(224) }} × {{ job.input_size|default(224) }} px</strong></span><span>Épocas <strong>{{ job.config.epochs }}</strong></span><span>Lote <strong>{{ job.config.batch_size }}</strong></span><span>Taxa <strong>{{ job.config.learning_rate }}</strong></span><span>Semente <strong>{{ job.config.seed }}</strong></span></div>
+    <details class="panel-details"><summary>Ver divisão dos dados e duplicatas</summary><p>Separação: {{ 'PlantVillage com grupos conhecidos preservados e teste oficial do PlantDoc' if job.split_strategy == 'mixed_domains' else 'por folha de origem' if job.split_strategy == 'leaf_groups' else 'por imagem (origem não registrada)' }}. Imagens duplicadas removidas: {{ job.duplicates_removed }}.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Divisão das imagens por classe"><table><thead><tr><th scope="col">Classe</th><th scope="col" class="numeric">Treino</th><th scope="col" class="numeric">Validação</th><th scope="col" class="numeric">Teste</th></tr></thead><tbody>{% for name in job.classes %}<tr><td>{{ name }}</td><td class="numeric">{{ job.split_counts.train[name] }}</td><td class="numeric">{{ job.split_counts.validation[name] }}</td><td class="numeric">{{ job.split_counts.test[name] }}</td></tr>{% endfor %}</tbody></table></div></details>
+</section>
+{% if job.status == "completed" %}<div class="inline-actions"><a class="button" href="/">Analisar uma imagem {{ icon('arrow', 18) }}</a><a class="button button-secondary" href="/treinamentos">Voltar aos treinamentos</a></div>{% endif %}
 {% endblock %}

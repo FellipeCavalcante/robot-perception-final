@@ -1,30 +1,71 @@
 {% extends "base.html" %}
+{% block title %}Analisar folha{% endblock %}
 {% block content %}
-<p class="eyebrow">Percepção visual de plantas</p>
-<h1>Analisar uma folha</h1>
-<p>Envie uma foto para classificar o estado da folha usando o modelo treinado.</p>
+<header class="workspace-banner">
+    <div>
+        <h1>Analisar uma folha</h1>
+        <p>Envie uma foto para identificar a condição da folha e ver as regiões que influenciaram a previsão.</p>
+    </div>
+    <span class="workspace-symbol">{{ icon('leaf', 38) }}</span>
+</header>
+
 {% if model %}
-<section>
-    <h2>Modelo disponível</h2>
-    <p>MobileNetV3 Small · {{ model.classes|length }} classes · Acurácia no teste: <strong>{{ "%.1f"|format(model.metrics.test_accuracy * 100) }}%</strong></p>
-    <div class="tags">{% for name in model.classes %}<span>{{ name }}</span>{% endfor %}</div>
-    <p><a href="/treinamentos/{{ model.id }}">Ver avaliação do modelo</a></p>
-</section>
-<section>
-    <h2>Imagem da planta</h2>
-    <form action="/analisar" method="post" enctype="multipart/form-data">
-        <label for="file">Selecione uma imagem da folha</label>
-        <input id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required>
-        <p class="muted">JPEG, PNG ou WebP · Até 10 MB e 20 milhões de pixels. Prefira uma única folha bem iluminada.</p>
-        <button type="submit">Analisar imagem</button>
-    </form>
-</section>
+<div class="workspace-grid analysis-layout">
+    <section class="workspace-panel" aria-labelledby="upload-title">
+        <div class="workspace-panel-heading">
+            <span class="icon-tile">{{ icon('image') }}</span>
+            <h2 id="upload-title">Foto da folha</h2>
+        </div>
+        <form action="/analisar" method="post" enctype="multipart/form-data" data-busy-label="Analisando imagem…">
+            <div class="upload-zone" data-upload-zone>
+                <div data-upload-empty class="upload-empty">
+                    <span class="upload-icon">{{ icon('upload', 24) }}</span>
+                    <p>Arraste uma imagem até aqui</p>
+                </div>
+                <img class="upload-preview" data-upload-preview hidden alt="Prévia da imagem selecionada">
+                <input class="sr-only" id="file" name="file" type="file" accept="image/jpeg,image/png,image/webp" required aria-describedby="file-help file-status">
+                <label for="file" class="file-label">Escolher imagem</label>
+                <p id="file-help" class="upload-formats">JPEG, PNG ou WebP · Até 10 MB e 20 milhões de pixels</p>
+                <p id="file-status" class="file-status" data-file-status aria-live="polite"></p>
+            </div>
+            <div class="upload-actions">
+                <p class="upload-tip">{{ icon('info', 17) }} Fotografe uma folha em destaque, com boa iluminação.</p>
+                <button type="submit">Analisar imagem {{ icon('arrow', 18) }}</button>
+            </div>
+        </form>
+    </section>
+
+    <aside class="workspace-panel model-card" aria-labelledby="model-title">
+        <div class="workspace-panel-heading">
+            <span class="icon-tile">{{ icon('chart') }}</span>
+            <h2 id="model-title">Modelo disponível</h2>
+        </div>
+        <p class="model-name">{{ model.model_name|default("MobileNetV3 Small") }}</p>
+        <p class="muted">{{ model.input_size|default(224) }} × {{ model.input_size|default(224) }} px</p>
+        <dl class="model-stats">
+            <div>
+                <dt>Classes reconhecidas</dt>
+                <dd>{{ model.classes|length }}</dd>
+            </div>
+            <div>
+                <dt>{{ 'Acurácia combinada no teste' if model.split_strategy == 'mixed_domains' else 'Acurácia no teste interno' }}</dt>
+                <dd>{{ '%.1f'|format(model.metrics.test_accuracy * 100)|replace('.', ',') }}<small>%</small></dd>
+            </div>
+        </dl>
+        <details class="class-details">
+            <summary>Ver classes reconhecidas</summary>
+            <div class="tags">{% for name in model.classes %}<span>{{ name }}</span>{% endfor %}</div>
+        </details>
+        <a class="text-link model-evaluation" href="/treinamentos/{{ model.id }}">Ver avaliação do modelo {{ icon('arrow', 16) }}</a>
+    </aside>
+</div>
+<div class="notice">{{ icon('info', 18) }}<p>O modelo reconhece apenas as classes usadas no treinamento. Quando a confiança é baixa, o resultado é inconclusivo.</p></div>
 {% else %}
-<section>
+<section class="workspace-panel empty-state">
+    <span class="empty-icon">{{ icon('leaf', 30) }}</span>
     <h2>Prepare o primeiro modelo</h2>
-    <p>Adicione as imagens em pastas por classe e execute o treinamento para liberar a análise.</p>
-    <a class="button" href="/treinamentos">Ir para treinamentos</a>
+    <p>Organize as imagens em pastas por classe e inicie um treinamento para liberar a análise.</p>
+    <a class="button" href="/treinamentos">Ir para treinamentos {{ icon('arrow', 18) }}</a>
 </section>
 {% endif %}
-<p class="muted">O modelo reconhece apenas as classes usadas no treinamento. Fotos externas à base podem produzir respostas incorretas, mesmo com confiança alta.</p>
 {% endblock %}

@@ -45,24 +45,47 @@ class TrainingService:
         self.executor.shutdown(wait=True)
 
     def job_path(self, job_id):
-        if not re.fullmatch(r"[0-9a-f]{32}", job_id):
+        if not isinstance(job_id, str) or not re.fullmatch(r"[0-9a-f]{32}", job_id):
             raise FileNotFoundError("Treinamento não encontrado.")
         return self.settings.runs_dir / job_id / "status.json"
 
     def get_job(self, job_id):
-        return training_names(read_json(self.job_path(job_id)))
+        path = self.job_path(job_id)
+        try:
+            job = read_json(path)
+            if job["id"] != job_id or job["status"] not in {"queued", "running", "completed", "failed", "interrupted"}:
+                raise ValueError("Identificador ou situação inválidos.")
+            return training_names(job)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.warning("Registro de treinamento indisponível arquivo=%s erro=%s", path, exc)
+            raise FileNotFoundError("Treinamento não encontrado ou com registro inválido.") from exc
 
     def save(self, job):
         write_json(self.job_path(job["id"]), job)
 
     def list_jobs(self):
-        jobs = [training_names(read_json(path)) for path in self.settings.runs_dir.glob("*/status.json")]
+        jobs = []
+        for path in self.settings.runs_dir.glob("*/status.json"):
+            try:
+                job = self.get_job(path.parent.name)
+                if not isinstance(job.get("created_at"), str):
+                    raise ValueError("Data de criação ausente.")
+                jobs.append(job)
+            except (FileNotFoundError, ValueError) as exc:
+                logger.warning("Registro ignorado no histórico arquivo=%s erro=%s", path, exc)
         return sorted(jobs, key=lambda job: job["created_at"], reverse=True)
 
     def active_model(self):
         if not self.settings.active_model_file.exists():
             return None
-        return self.get_job(read_json(self.settings.active_model_file)["id"])
+        try:
+            job = self.get_job(read_json(self.settings.active_model_file)["id"])
+            if job["status"] != "completed":
+                raise ValueError("O treinamento ativo não foi concluído.")
+            return job
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            logger.warning("Referência ao modelo ativo indisponível erro=%s", exc)
+            return None
 
     def start(self, config):
         with self.lock:
@@ -149,11 +172,17 @@ class TrainingService:
             }
             model_path = self.settings.runs_dir / job["id"] / "model.pt"
             torch.save({"state_dict": best_state, "classes": job["classes"]}, model_path)
-            job.update(status="completed", finished_at=now())
+            active = self.active_model()
+            keep_field_model = bool(active and active.get("split_strategy") == "mixed_domains")
+            job.update(status="completed", finished_at=now(), auto_activated=not keep_field_model)
             self.save(job)
-            write_json(self.settings.active_model_file, {"id": job["id"]})
-            logger.info("Treinamento concluído e modelo ativado treinamento_id=%s acuracia_teste=%.4f arquivo=%s",
-                        job["id"], job["metrics"]["test_accuracy"], model_path)
+            if keep_field_model:
+                logger.info("Treinamento concluído treinamento_id=%s; modelo avaliado com PlantDoc mantido ativo=%s",
+                            job["id"], active["id"])
+            else:
+                write_json(self.settings.active_model_file, {"id": job["id"]})
+                logger.info("Treinamento concluído e modelo ativado treinamento_id=%s acuracia_teste=%.4f arquivo=%s",
+                            job["id"], job["metrics"]["test_accuracy"], model_path)
         except Exception as exc:
             logger.exception("Falha no treinamento %s", job["id"])
             job.update(status="failed", error=str(exc), finished_at=now())

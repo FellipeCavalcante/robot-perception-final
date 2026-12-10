@@ -1,4 +1,5 @@
 import logging
+from typing import Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -9,30 +10,37 @@ from app.api.prediction.services.prediction_service import predict
 from app.api.training.schemas import TrainingRequest
 from app.api.training.services.dataset_service import inspect_dataset
 from app.core.images import read_upload
+from app.core.model import ModelUnavailableError
 
 router = APIRouter(include_in_schema=False)
 logger = logging.getLogger(__name__)
 
 
 def render(request, template, status_code=200, **context):
-    logger.info("Renderizando tela template=%s status=%s", template, status_code)
+    logger.debug("Renderizando tela template=%s status=%s", template, status_code)
     return request.app.state.templates.TemplateResponse(request=request, name=template, context=context, status_code=status_code)
+
+
+def render_analysis_form(request, status_code=200, **context):
+    training = request.app.state.training
+    return render(request, "index.html", status_code=status_code, model=training.active_model(), **context)
 
 
 @router.get("/", response_class=HTMLResponse)
 def index(request: Request):
-    return render(request, "index.html", model=request.app.state.training.active_model())
+    return render_analysis_form(request)
 
 
 @router.post("/analisar", response_class=HTMLResponse)
-async def analyze(request: Request, file: UploadFile = File(...)):
+async def analyze(request: Request, file: UploadFile = File(...), mode: Literal["auto", "leaf"] = Form("auto")):
     try:
         image = await read_upload(file, request.app.state.settings)
-        result = await run_in_threadpool(predict, image, request.app.state.training)
+        result = await run_in_threadpool(predict, image, request.app.state.training, mode)
         return render(request, "result.html", result=result)
-    except (HTTPException, FileNotFoundError) as exc:
-        return render(request, "index.html", status_code=exc.status_code if isinstance(exc, HTTPException) else 409,
-                      model=request.app.state.training.active_model(), error=exc.detail if isinstance(exc, HTTPException) else str(exc))
+    except (HTTPException, FileNotFoundError, ModelUnavailableError) as exc:
+        status = exc.status_code if isinstance(exc, HTTPException) else 503 if isinstance(exc, ModelUnavailableError) else 409
+        return render_analysis_form(request, status_code=status,
+                                    error=exc.detail if isinstance(exc, HTTPException) else str(exc), mode=mode)
 
 
 @router.get("/treinamentos", response_class=HTMLResponse)

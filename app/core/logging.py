@@ -42,7 +42,7 @@ class RequestLoggingMiddleware:
         token = request_id.set(identifier)
         started = perf_counter()
         status = 500
-        logger.info("Requisição iniciada metodo=%s rota=%r", scope["method"], scope["path"])
+        logger.debug("Requisição iniciada metodo=%s rota=%r", scope["method"], scope["path"])
 
         async def send_response(message):
             nonlocal status
@@ -57,7 +57,7 @@ class RequestLoggingMiddleware:
             logger.exception("Erro ao processar requisição metodo=%s rota=%r", scope["method"], scope["path"])
             raise
         finally:
-            level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.INFO
+            level = logging.ERROR if status >= 500 else logging.WARNING if status >= 400 else logging.DEBUG
             logger.log(level, "Requisição finalizada metodo=%s rota=%r status=%s duracao_ms=%.2f",
                        scope["method"], scope["path"], status, (perf_counter() - started) * 1000)
             request_id.reset(token)

@@ -50,7 +50,7 @@ def fetch_json(url):
 
 
 def load_inventory(output, selected_classes):
-    path = output.parent / "dataset_inventory.json"
+    path = output.parent / f"{output.name}_inventory.json"
     if path.exists():
         inventory = read_json(path)
         if inventory.get("repository") != REPOSITORY:
@@ -95,7 +95,14 @@ def collect_image(entry, folder, source_name, revision, output):
     def valid_checksum(value):
         return not expected or hashlib.sha1(f"blob {len(value)}\0".encode() + value).hexdigest() == expected
 
-    if content is None or not valid_checksum(content):
+    reusable = False
+    if content is not None and valid_checksum(content):
+        try:
+            decode_image(content)
+            reusable = True
+        except ValueError:
+            pass
+    if not reusable:
         content = fetch_bytes(source)
         if not valid_checksum(content):
             raise ValueError("O conteúdo baixado não corresponde ao arquivo da fonte.")
@@ -103,8 +110,6 @@ def collect_image(entry, folder, source_name, revision, output):
         temporary = destination.with_suffix(destination.suffix + ".tmp")
         temporary.write_bytes(content)
         temporary.replace(destination)
-    else:
-        decode_image(content)
     return {"file": str(destination.relative_to(output)), "source": source, "git_sha": expected,
             "sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
 
@@ -119,7 +124,7 @@ def download_dataset(limit: int | None, output: Path, seed: int, plants=None, wo
     selected_classes = [item for item in PLANT_CLASSES if item.plant in selected_plants]
     inventory = load_inventory(output, selected_classes)
     revision = inventory["revision"]
-    path = output.parent / "dataset_source.json"
+    path = output.parent / f"{output.name}_source.json"
     previous = read_json(path) if path.exists() else {}
     records = {item["file"]: item for item in previous.get("files", [])}
     class_records = {item["source_name"]: item for item in previous.get("classes", [])}
@@ -157,6 +162,8 @@ def download_dataset(limit: int | None, output: Path, seed: int, plants=None, wo
                         record = future.result()
                         records[record["file"]] = record
                     except Exception as exc:
+                        failed_file = str((folder / futures[future]["name"]).relative_to(output))
+                        records.pop(failed_file, None)
                         manifest["errors"].append({"class": item.name, "file": futures[future]["name"], "error": str(exc)})
                         print(f"Falha em {item.name}/{futures[future]['name']}: {exc}", flush=True)
                     if count % 100 == 0 or count == target:

@@ -1,27 +1,32 @@
+{% from '_icons.html' import icon %}
 <!doctype html>
 <html lang="pt-BR">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#164c39">
     <title>{% block title %}LeafVision{% endblock %} · PPGMC FURG</title>
     <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+    <script src="{{ url_for('static', path='app.js') }}" defer></script>
     {% block head %}{% endblock %}
 </head>
 <body>
-<header>
+<a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+<header class="site-header">
     <div class="header-inner">
-        <a class="brand" href="/">LeafVision <span>Robot Perception</span></a>
+        <a class="brand" href="/" aria-label="LeafVision, início"><span class="brand-mark">{{ icon('leaf', 26) }}</span><span>Leaf<span class="brand-light">Vision</span><small>PERCEPÇÃO VISUAL DE PLANTAS</small></span></a>
         <nav aria-label="Navegação principal">
-            <a href="/">Analisar folha</a>
-            <a href="/treinamentos">Treinamentos</a>
-            <a href="/docs">API</a>
+            <a href="/" {% if request.url.path in ['/', '/analisar'] %}aria-current="page"{% endif %}>{{ icon('leaf', 17) }} Analisar folha</a>
+            <a href="/treinamentos" {% if request.url.path.startswith('/treinamentos') %}aria-current="page"{% endif %}>{{ icon('chart', 17) }} Treinamentos</a>
+            <a href="/docs">{{ icon('code', 17) }} API</a>
         </nav>
+        <span class="header-label">Robot Perception <span class="dot"></span> FURG</span>
     </div>
 </header>
-<main>
-    {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+<main id="conteudo" tabindex="-1">
+    {% if error %}<div class="alert" role="alert">{{ icon('info') }}<div>{{ error }}</div></div>{% endif %}
     {% block content %}{% endblock %}
 </main>
-<footer>PPGMC · Universidade Federal do Rio Grande — FURG<br>Prova de conceito acadêmica de classificação de folhas</footer>
+<footer><div><span class="footer-brand">{{ icon('leaf', 18) }} LeafVision</span><span>PPGMC · Universidade Federal do Rio Grande</span></div><span>Projeto acadêmico · Robot Perception</span></footer>
 </body>
 </html>

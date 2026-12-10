@@ -148,6 +148,7 @@ def test_conflict_and_failed_training_preserves_active_model(application, monkey
 
 
 def test_request_logs_and_error_details(application):
+    logging.getLogger("app").setLevel(logging.DEBUG)
     @application.get("/test-error")
     def fail():
         raise RuntimeError("Falha de teste da rota")
@@ -167,6 +168,27 @@ def test_request_logs_and_error_details(application):
         assert "Falha de teste da rota" in logs
         assert "status=500" in logs
         assert not (application.state.settings.data_dir / "logs").exists()
+
+
+def test_default_logging_skips_routine_requests_but_keeps_failures(application):
+    logging.getLogger("app").setLevel(logging.INFO)
+    with TestClient(application) as client:
+        for path in ("/", "/health", "/static/app.js", "/api/trainings"):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.headers["x-request-id"]
+        assert client.get("/static/app.js", headers={"If-None-Match": client.get("/static/app.js").headers["etag"]}).status_code == 304
+        output = application.state.terminal_output.getvalue()
+        assert "Requisição iniciada" not in output
+        assert "Requisição finalizada" not in output
+        assert "Renderizando tela" not in output
+        assert "Listando treinamentos" not in output
+        response = client.post("/api/predictions", files={"file": ("fake.jpg", b"invalid", "image/jpeg")})
+        assert response.status_code == 422
+        output = application.state.terminal_output.getvalue()
+        assert "Upload rejeitado" in output
+        assert "status=422" in output
+        assert response.headers["x-request-id"] in output
 
 
 def test_portuguese_names_and_legacy_jobs(application):

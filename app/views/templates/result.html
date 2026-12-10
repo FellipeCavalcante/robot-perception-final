@@ -1,25 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Resultado{% endblock %}
 {% block content %}
-<p class="eyebrow">Resultado da análise</p>
-<h1>{{ result.class_name if result.status == 'classified' else 'Não foi possível concluir' }}</h1>
-{% if result.is_healthy %}<p class="healthy-result">O modelo classificou a folha como saudável; nenhuma das doenças treinadas foi indicada nesta previsão.</p>{% endif %}
-<p>Confiança do modelo: <strong>{{ "%.1f"|format(result.confidence * 100) }}%</strong></p>
-{% if result.low_confidence %}<div class="alert">A confiança ficou abaixo do limite para classificar a folha. Envie outra foto com uma única folha bem iluminada. Não foi possível determinar se ela está saudável ou doente.</div>{% endif %}
+<a class="back-link" href="/">← Voltar para análise</a>
+<div class="page-heading result-heading"><div><p class="eyebrow">Da folha ao resultado</p><span class="badge {{ 'badge-warning' if result.low_confidence else 'badge-success' }}">{{ icon('info' if result.low_confidence else 'check', 13) }} {{ 'Resultado inconclusivo' if result.low_confidence else 'Análise concluída' }}</span><h1>{{ result.class_name if result.status == 'classified' else 'Não foi possível concluir' }}</h1></div><a class="button button-secondary" href="/">Analisar outra imagem {{ icon('arrow', 16) }}</a></div>
+<div class="result-summary"><div>
+    {% if result.is_healthy %}<p class="healthy-result">O modelo classificou a folha como saudável; nenhuma das doenças treinadas foi indicada nesta previsão.</p>
+    {% elif result.low_confidence %}<div class="alert">{{ icon('info', 20) }}<div>A confiança ficou abaixo do limite para classificar a folha. Envie outra foto com uma única folha bem iluminada. Não foi possível determinar se ela está saudável ou doente.</div></div>
+    {% else %}<p class="lead">O modelo reconheceu uma condição entre as classes aprendidas. Explore a imagem e as probabilidades para entender esta previsão.</p>{% endif %}
+</div><div class="confidence-card"><strong>{{ "%.1f"|format(result.confidence * 100) }}<small>%</small></strong><p>Confiança do modelo</p><progress max="1" value="{{ result.confidence }}" aria-label="Confiança do modelo">{{ "%.1f"|format(result.confidence * 100) }}%</progress></div></div>
 <div class="columns">
-    <section><h2>Imagem enviada</h2><img class="leaf" src="{{ result.original_image }}" alt="Imagem da folha enviada para análise"></section>
-    <section><h2>Mapa de ativação · Grad-CAM</h2><img class="leaf" src="{{ result.activation_image }}" alt="Mapa de ativação sobre a imagem da folha">
-        <p class="muted">Regiões em vermelho tiveram maior ativação positiva para a hipótese {{ result.candidate_class }}{% if result.low_confidence %}, que não atingiu confiança suficiente para uma conclusão{% endif %}. A imagem foi redimensionada para 224 × 224 pixels.</p>
-        {% if not result.activation_available %}<p class="alert">Não houve ativação positiva suficiente para produzir um destaque útil nesta imagem.</p>{% endif %}
-    </section>
+    <section><div class="image-heading"><h2>Imagem enviada</h2><span class="icon-tile">{{ icon('image') }}</span></div><img class="leaf" src="{{ result.original_image }}" alt="Imagem da folha enviada para análise"><p class="image-description">A imagem que você escolheu, usada como entrada para a análise.</p></section>
+    <section><div class="image-heading"><h2>Mapa de ativação</h2><span class="badge">Grad-CAM</span></div><img class="leaf" src="{{ result.activation_image }}" alt="Mapa de ativação sobre a imagem da folha"><p class="image-description">Regiões em vermelho tiveram maior ativação positiva para a hipótese <strong>{{ result.candidate_class }}</strong>{% if result.low_confidence %}, que não atingiu confiança suficiente para uma conclusão{% endif %}. A imagem foi redimensionada para {{ result.input_size }} × {{ result.input_size }} pixels.</p>{% if not result.activation_available %}<p class="alert">Não houve ativação positiva suficiente para produzir um destaque útil nesta imagem.</p>{% endif %}</section>
 </div>
-<section>
-    <h2>Probabilidade por classe</h2>
-    <table><thead><tr><th>Classe</th><th>Probabilidade</th></tr></thead><tbody>
-    {% for item in result.probabilities %}<tr><td>{{ item.class_name }}</td><td>{{ "%.2f"|format(item.probability * 100) }}%</td></tr>{% endfor %}
-    </tbody></table>
+<section><div class="section-heading"><div><p class="eyebrow">Por trás da previsão</p><h2>Hipóteses mais prováveis</h2></div><span class="count">{{ result.probabilities|length }} classes</span></div>
+    <div class="probability-list">{% for item in result.probabilities[:5] %}<div class="probability-row"><div><span>{{ item.class_name }}</span><strong>{{ "%.2f"|format(item.probability * 100) }}%</strong></div><progress max="1" value="{{ item.probability }}" aria-label="Probabilidade de {{ item.class_name }}">{{ "%.2f"|format(item.probability * 100) }}%</progress></div>{% endfor %}</div>
+    <details class="panel-details"><summary>Ver probabilidade de todas as classes</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Probabilidade por classe"><table><thead><tr><th scope="col">Classe</th><th scope="col" class="numeric">Probabilidade</th></tr></thead><tbody>{% for item in result.probabilities %}<tr><td>{{ item.class_name }}</td><td class="numeric">{{ "%.2f"|format(item.probability * 100) }}%</td></tr>{% endfor %}</tbody></table></div></details>
 </section>
-<p class="muted">{{ result.notice }}</p>
-<p class="muted">Modelo: <a href="/treinamentos/{{ result.model_id }}">{{ result.model_id[:8] }}</a></p>
-<a class="button" href="/">Analisar outra imagem</a>
+<div class="result-meta"><span>Modelo usado: <a href="/treinamentos/{{ result.model_id }}">#{{ result.model_id[:8] }}</a></span><a class="text-link" href="/treinamentos/{{ result.model_id }}">Consultar avaliação {{ icon('arrow', 15) }}</a></div>
+<div class="notice">{{ icon('info', 19) }}<p>{{ result.notice }}</p></div>
 {% endblock %}
